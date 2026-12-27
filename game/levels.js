@@ -112,7 +112,7 @@ var Levels = (() => {
       ], learned: ['waste', 'high', 'sub', 'trans'] },
 
     { id: 'ptrain', rev: 3, train: true, of: 'fairhope', no: 'Training', name: 'Power plants', place: 'Fairhope', learn: 'Where electricity comes from, and how to run a gas plant',
-      w: 21, h: 12, km: 0.4, steady: true, budget: 130000, crews: 3, rate: 62, kv: [12], gen: true, shift: true, kinds: ['gas'], cost: { hire: 12000 }, days: 0,
+      w: 24, h: 12, km: 0.4, steady: true, budget: 130000, crews: 3, rate: 62, kv: [12], gen: true, shift: true, kinds: ['gas'], cost: { hire: 12000 }, days: 0,
       terrain: (x, y) => x < 1 ? 'river' : y === 6 && x > 5 ? 'road' : near(x, y, 18, 1, 2) ? 'wood' : 'grass',
       nodes: [gas(2, 4, 16, 8, { turbine: 16, gen: 24 }), homes('Elberta', 9, 2, 1, 4, 4), homes('Foley', 9, 8, 1, 7, 7), homes('Loxley', 15, 8, 2, 8, 8), homes('Summerdale', 15, 3, 3, 9, 9)],
       lines: [{ a: 0, b: 1, from: [4, 4], to: [9, 3], path: [[5, 4], [6, 4], [7, 4], [8, 4], [8, 3]] }, { a: 0, b: 2, from: [4, 6], to: [9, 8], path: [[5, 6], [6, 6], [7, 6], [7, 7], [7, 8], [8, 8]] }],
