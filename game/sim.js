@@ -122,7 +122,7 @@ var Sim = (() => {
     const seen = new Set();
     for (let i = 0; i < path.length; i++) {
       const [x, y] = path[i], last = i === path.length - 1, key = x + ',' + y, prev = i ? path[i - 1] : null, next = path[i + 1];
-      if (!inMap(L, x, y)) return fail('Outside the map');
+      R.at = [x, y]; if (!inMap(L, x, y)) return fail('Outside the map');
       if (seen.has(key)) return fail('The route crosses itself'); seen.add(key);
       if (prev ? Math.abs(prev[0] - x) + Math.abs(prev[1] - y) !== 1 : !touches(sn || { type: 'pole', x: start.x, y: start.y }, x, y)) return fail('Start right beside the building');
       if (!i && sn && !covers(sn, x, y) && !nodeAt(S, x, y)) { const e = faceError(S, sn, kv, x, y); if (e) return fail(e); }
@@ -143,11 +143,11 @@ var Sim = (() => {
         if (ls.length > 1) return fail('Two lines already cross here');
         const f = full(ls[0]), j = f.findIndex(p => p[0] === x && p[1] === y), a = f[j - 1], b = f[j + 1], p0 = prev || (sl ? [start.x, start.y] : null);
         const straightOld = a[0] === b[0] || a[1] === b[1], oldH = a[1] === b[1], straightNew = next && p0 && (p0[0] === next[0] || p0[1] === next[1]), newH = next && next[1] === y;
-        if (!straightOld || !straightNew || oldH === newH) return fail('Cross other lines straight over, at a right angle');
+        if (!straightOld || !straightNew || oldH === newH) return fail('Another line is in the way at the red tile. Go around it, or cross it straight over at a right angle');
         R.cross.push([x, y]); R.cost += CROSS * K.mul; R.hours += 2;
       }
     }
-    if (sl) { R.cost += SPLIT; R.hours += 1; }
+    R.at = null; if (sl) { R.cost += SPLIT; R.hours += 1; }
     // a line can stop on open ground and be finished later
     if (!R.end) { const q = path[path.length - 1]; if (path.length < 2) return fail('Keep going along the tiles'); if (L.terrain(...q) === 'river') return fail('Keep going. A line can’t stop in the water'); R.end = { loose: true, at: q }; }
     if (!R.tiles) { const e = node(S, R.end.id), lo = n => !!(n && n.loose && degree(S, n) === 1); if (sn && e && lo(sn) !== lo(e) && (lo(sn) ? e : sn).type !== 'pole') { R.join = lo(sn) ? [sn.id, e.id] : [e.id, sn.id]; if (faceError(S, lo(sn) ? e : sn, kv, (lo(sn) ? sn : e).x, (lo(sn) ? sn : e).y)) return fail(faceError(S, lo(sn) ? e : sn, kv, (lo(sn) ? sn : e).x, (lo(sn) ? sn : e).y)); return R; } return fail('Leave at least one tile for the line'); }
@@ -222,6 +222,7 @@ var Sim = (() => {
   const nearWater = (L, x, y) => { for (let a = x - 3; a < x + 6; a++) for (let b = y - 3; b < y + 6; b++) if (inMap(L, a, b) && L.terrain(a, b) === 'river') return true; return false; };
   function plantError(S, kind, x, y) {
     const L = LV(S), K = PLANTS[kind] || RENEW[kind]; if (L.kinds && !L.kinds.includes(kind)) return 'Not in this city'; for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) { const a = x + i, b = y + j; if (!inMap(L, a, b)) return 'Outside the map'; const n = nodeAt(S, a, b); if (n) return `${nameOf(n)} is here`; if (linesAt(S, a, b).length) return 'A line is in the way'; if (L.terrain(a, b) === 'river') return 'Needs dry land'; if (L.terrain(a, b) === 'road') return 'Keep the road clear'; }
+    const close = L.shift && S.nodes.find(n => !n.hidden && (isUser(n) || n.type === 'sub') && ((a, b) => (a === 0 && b < 0) || (b === 0 && a < 0))(Math.max(n.x - x - 3, x - n.x - n.w), Math.max(n.y - y - 3, y - n.y - n.h))); if (close) return `Too close to ${nameOf(close)}. Leave a tile between them for the line`;
     if (K.water && !nearWater(L, x, y)) return kind === 'wind' ? 'Build it within 3 tiles of the water, where the wind is' : 'Needs water within 3 tiles, to cool its steam'; return S.money < K.cost ? 'Not enough money' : '';
   }
   // the most these places will all want at the same moment on a normal day
@@ -500,7 +501,7 @@ var Sim = (() => {
     if (S.over) return; if (!L.days) { dawn(S); return; }
     S.low = m < 25 ? S.low + 1 : 0; dawn(S); if (L.rival) choosing(S);
     if (S.low >= 2 && !S.free) S.over = { win: false, taken: true, mood: m };
-    else if (day(S) > L.days) { const all = S.now.lit === S.now.open && (!L.rival || S.nodes.every(n => !isUser(n) || n.day <= L.days)), win = all && m >= 60; S.over = { win, all, mood: m, stars: win ? 1 + (m >= (L.stars || [78, 92])[0]) + (m >= (L.stars || [78, 92])[1]) : 0 }; }
+    else if (day(S) > L.days) { const all = S.now.lit === S.now.open && (!L.rival || S.nodes.every(n => !isUser(n) || n.day <= L.days)), shown = Math.round(m), win = all && shown >= 60; S.over = { win, all, mood: m, stars: win ? 1 + (shown >= (L.stars || [78, 92])[0]) + (shown >= (L.stars || [78, 92])[1]) : 0 }; }
   }
   // what tomorrow could ask for, using the top of each estimate
   function forecast(S, d) {
@@ -520,18 +521,25 @@ var Sim = (() => {
   function etas(S) { const c = new Array(S.crews).fill(0), out = {}; for (const j of S.jobs) { const i = c.indexOf(Math.min(...c)); out[j.id] = [c[i], c[i] + j.left]; c[i] += j.left; } return out; }
   // what today should look like: the same city with typical demand and the work that will be finished in time
   function expect(S, ahead = 0, pick = 0.5, noTie) {
-    const c = JSON.parse(JSON.stringify({ level: S.level, k: S.k, nodes: S.nodes, lines: S.lines, sky: S.sky, wind: S.wind, flat: true })), e = etas(S), from = S.morning ? 0 : ((S.k - START) % DAYK) / 10, base = S.k - ((S.k - START) % DAYK) + ahead * DAYK, out = { tot: [], l: {}, u: {} }, at = {};
+    const held = new Set(), subs = {}, c = JSON.parse(JSON.stringify({ level: S.level, k: S.k, nodes: S.nodes, lines: S.lines, sky: S.sky, wind: S.wind, flat: true })), e = etas(S), from = S.morning ? 0 : ((S.k - START) % DAYK) / 10, base = S.k - ((S.k - START) % DAYK) + ahead * DAYK, out = { tot: [], l: {}, u: {} }, at = {};
     for (const j of S.jobs) if (j.kind === 'dry' || j.kind === 'line' || j.kind === 'repair' || j.kind === 'sub' || j.kind === 'plant') at[j.ref] = from + e[j.id][1] - ahead * 24;
     c.isl = S.isl; if (S.oil !== undefined) c.oil = Math.min(LV(S).oil[0], S.oil + ahead * LV(S).oil[1]); for (const n of c.nodes) { n.down = isTie(n) && noTie ? 1e6 : n.flood ? 9999 : 0; n.fs = 0; if ((n.parts || isRenew(n)) && ahead) Object.assign(n, after(n, pending(S, n))); if (ahead) delete n.now; if (isUser(n) && !isOpen(S, n)) n.mw = n.lo + (n.hi - n.lo) * pick; } for (const l of c.lines) l.down = 0;
     for (let i = 0; i <= 48; i++) {
       c.k = base + i * 5; for (const o of [...c.lines, ...c.nodes]) if (at[o.id] !== undefined && i / 2 >= at[o.id]) { o.ready = true; o.broken = false; if (o.flood) { o.flood = false; o.down = 0; } }
-      solve(c); if (LV(S).renew) { const g = k => r1(c.nodes.reduce((s, n) => s + (n.kind === k && n.p > 0 ? n.p : 0), 0)); (out.src = out.src || [])[i] = [g('solar'), g('wind'), g('battery'), g('tie'), r1(Math.max(0, c.now.want - c.now.got)), r1(c.nodes.reduce((s, n) => s + (n.kind === 'battery' && n.p < 0 ? -n.p : 0), 0)), r1(g('diesel') + (LV(S).mix ? g('gas') + g('coal') + g('nuclear') : 0))]; for (let q = 0; q < 5; q++) battStep(c, TICK); } out.tot[i] = r1(c.now.want); (out.need = out.need || [])[i] = c.now.need || 0; for (const l of c.lines) (out.l[l.id] = out.l[l.id] || [])[i] = l.ready ? r1(amt(l)) : 0; for (const n of c.nodes) if (isUser(n)) (out.u[n.id] = out.u[n.id] || [])[i] = r1(n.want);
+      solve(c); for (const n of c.nodes) if (n.type === 'sub') (subs[n.id] = subs[n.id] || [])[i] = n.use || 0; else if (n.held && i < 48) held.add(n.name); if (LV(S).renew) { const g = k => r1(c.nodes.reduce((s, n) => s + (n.kind === k && n.p > 0 ? n.p : 0), 0)); (out.src = out.src || [])[i] = [g('solar'), g('wind'), g('battery'), g('tie'), r1(Math.max(0, c.now.want - c.now.got)), r1(c.nodes.reduce((s, n) => s + (n.kind === 'battery' && n.p < 0 ? -n.p : 0), 0)), r1(g('diesel') + (LV(S).mix ? g('gas') + g('coal') + g('nuclear') : 0))]; for (let q = 0; q < 5; q++) battStep(c, TICK); } out.tot[i] = r1(c.now.want); (out.need = out.need || [])[i] = c.now.need || 0; for (const l of c.lines) (out.l[l.id] = out.l[l.id] || [])[i] = l.ready ? r1(amt(l)) : 0; for (const n of c.nodes) if (isUser(n)) (out.u[n.id] = out.u[n.id] || [])[i] = r1(n.want);
     }
-    return out;
+    out.held = [...held]; out.s = subs; return out;
   }
   // a loop exists when a connected piece has at least as many lines as places
   function loop(S) { const seen = new Set(); for (const s of S.nodes.filter(n => n.type === 'plant')) { const q = [s.id], ids = new Set(q); while (q.length) { const k = q.pop(); for (const l of S.lines) if (live(l)) { const m = l.a === k ? l.b : l.b === k ? l.a : 0; if (m && !ids.has(m)) { ids.add(m); q.push(m); } } } if (S.lines.filter(l => live(l) && ids.has(l.a)).length >= ids.size) return true; } return false; }
   const tripIn = o => { const u = o.kv ? o.load : o.use; return u > 1.001 ? (1 - (o.heat || 0)) / ((u * u - 1) * MELT) : Infinity; };
+
+  // the same question, asked of the forecast: how many hours until it shuts off today, and how many until it's back under its limit
+  function tripSoon(S, o, more = 1) {
+    const u0 = o.kv ? o.load : o.use; if (!(u0 > 1.001)) return { t: Infinity, cool: 0 }; const E = expect(S), A = o.kv ? (E.l[o.id] || []).map(v => v / lineCap(o)) : E.s[o.id] || [], i0 = clock(S), f = A[i0] > 0.05 ? Math.max(0.8, Math.min(1.4, u0 / A[i0])) : 1; let heat = o.heat || 0, t = 0, cool = 0;
+    for (let i = i0; i < 48; i++) { const u = (i === i0 ? u0 : (A[i] || 0) * f) * more; for (let q = 0; q < 5; q++) { heat = u > 1.001 ? heat + (u * u - 1) * TICK * MELT : Math.max(0, heat - TICK / 1.5); t += TICK; if (heat >= 1) return { t, cool }; } if (u > 1.001) cool = t; }
+    return { t: Infinity, cool };
+  }
 
   // ---- actions ----
   const loose = (S, kv, x, y) => { const n = { id: S.next++, type: 'pole', kv, x, y, w: 1, h: 1, ready: true, loose: true, name: 'Open end' }; S.nodes.push(n); return n; };
@@ -592,6 +600,6 @@ var Sim = (() => {
     // where: 'first' puts it ahead of everything, 'last' waits its turn
     repair(S, l, where) { if (!l.broken) return 'That line is fine'; if (job(S, l.id, 'repair')) return 'Already on the list'; const c = repairCost(S, l), t = repairHours(l); if (S.money < c) return 'Not enough money'; S.money -= c; const j = { id: S.next++, kind: 'repair', ref: l.id, total: t, left: t }; if (where === 'first') S.jobs.unshift(j); else S.jobs.push(j); return ''; }
   };
-  return { LOW, IDLE, clock, spans, shifty, turning, warm, wx, extras, sizes, paper, hindsight, sure, areas, score, picky, PMIN, PMAX, phase, windAt, cast, lineRisk, lowSub, floodRisk, people, restore, broken, fixHours, AIDMAX, WALL, trace, DIESEL, isl, cutOff, shedOrder, fastSetup, RENEW, isRenew, isTie, tieCost, sun, breeze, sky, gust, battStep, firmCap, DEAL, DEALH, dealCost, dealable, asked, PF, tanOf, BANK, amt, kick, kickK, rushing, whatIf, PLANTS, STEAM, COLD, REAL, carnot, kelvin, tempOf, effOf, duty, after, pending, SPARE, plantCap, partMW, weakest, fuelOf, plantError, peakOf, zone, without, smoke, faceError, SIDES, faces, taken, autoSide, degree, TICK, DAYK, START, DIM, KV, LAND, CROSS, SPLIT, TYPES, RIVAL, hash, LV, inMap, hour, day, openK, isUser, isOpen, curve, fresh, node, line, named, nameOf, lineName, covers, nodeAt, linesAt, full, lineCap, wasteFull, subCap, live, job, working, check, touches, placeError, solve, lit, anger, mood, rate, step, forecast, breakLine, repairCost, repairHours, etas, expect, typical, loop, tripIn, slot, act };
+  return { LOW, IDLE, tripSoon, clock, spans, shifty, turning, warm, wx, extras, sizes, paper, hindsight, sure, areas, score, picky, PMIN, PMAX, phase, windAt, cast, lineRisk, lowSub, floodRisk, people, restore, broken, fixHours, AIDMAX, WALL, trace, DIESEL, isl, cutOff, shedOrder, fastSetup, RENEW, isRenew, isTie, tieCost, sun, breeze, sky, gust, battStep, firmCap, DEAL, DEALH, dealCost, dealable, asked, PF, tanOf, BANK, amt, kick, kickK, rushing, whatIf, PLANTS, STEAM, COLD, REAL, carnot, kelvin, tempOf, effOf, duty, after, pending, SPARE, plantCap, partMW, weakest, fuelOf, plantError, peakOf, zone, without, smoke, faceError, SIDES, faces, taken, autoSide, degree, TICK, DAYK, START, DIM, KV, LAND, CROSS, SPLIT, TYPES, RIVAL, hash, LV, inMap, hour, day, openK, isUser, isOpen, curve, fresh, node, line, named, nameOf, lineName, covers, nodeAt, linesAt, full, lineCap, wasteFull, subCap, live, job, working, check, touches, placeError, solve, lit, anger, mood, rate, step, forecast, breakLine, repairCost, repairHours, etas, expect, typical, loop, tripIn, slot, act };
 })();
 if (typeof module !== 'undefined') { module.exports = Sim; globalThis.Sim = Sim; }

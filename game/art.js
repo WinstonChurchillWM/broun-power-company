@@ -317,8 +317,8 @@ var Art = (() => {
     if (d) {
       
       if (d.start) { const sn = d.start.id && Sim.node(S, d.start.id); c.strokeStyle = '#fff'; c.lineWidth = 4; trace(sn && sn.w ? plot(sn, 0.52) : cell(sn ? sn.x : d.start.x, sn ? sn.y : d.start.y)); c.stroke(); }
-      const bad = ui.route && ui.route.err && !ui.route.open, cr = new Set((ui.route ? ui.route.cross : []).map(String));
-      d.path.forEach((p, i) => { poly(cell(...p), bad && i === d.path.length - 1 ? '#e04a1ecc' : cr.has(p + '') ? '#ffce85e0' : '#ffffffd0'); }); if (d.path.length) { c.strokeStyle = d.kv === 69 ? '#1f4d78' : '#25332e'; c.lineWidth = ui.touch && !ui.plain ? 5 : 3; c.beginPath(); d.path.forEach((p, i) => { const q = iso(...p); i ? c.lineTo(...q) : c.moveTo(...q); }); c.stroke(); }
+      const bad = ui.route && ui.route.err && !ui.route.open, stop = bad ? (i => i < 0 ? d.path.length - 1 : i)(ui.route.at ? d.path.findIndex(p => p[0] === ui.route.at[0] && p[1] === ui.route.at[1]) : -1) : 1e9, cr = new Set((ui.route ? ui.route.cross : []).map(String));
+      d.path.forEach((p, i) => { poly(cell(...p), i === stop ? '#e04a1ee6' : i > stop ? '#ffffff55' : cr.has(p + '') ? '#ffce85e0' : '#ffffffd0'); }); if (d.path.length) { c.strokeStyle = d.kv === 69 ? '#1f4d78' : '#25332e'; c.lineWidth = ui.touch && !ui.plain ? 5 : 3; c.beginPath(); d.path.forEach((p, i) => { const q = iso(...p); i ? c.lineTo(...q) : c.moveTo(...q); }); c.stroke(); }
       if (ui.touch && !ui.plain && d.path.length) { const q = iso(...d.path[d.path.length - 1]); c.fillStyle = bad ? '#e04a1e' : '#ffb01f'; c.strokeStyle = '#fff'; c.lineWidth = 3 / z; c.beginPath(); c.arc(q[0], q[1], 9 / z, 0, 7); c.fill(); c.stroke(); }
     }
     if (ui.hover && !(ui.tool && ui.tool.sub) && Sim.inMap(L, ...ui.hover)) { c.strokeStyle = '#fff'; c.lineWidth = 2.5; trace(cell(...ui.hover, 0.5)); c.stroke(); }
