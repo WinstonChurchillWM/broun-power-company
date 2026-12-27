@@ -1,0 +1,20 @@
+require('../game/fast.js');global.Sim=require('../game/sim.js');require('../game/levels.js');const {act}=Sim;let R=1;const rnd=()=>{R=(R*16807)%2147483647;return R/2147483647},ri=n=>Math.floor(rnd()*n),pick=a=>a[ri(a.length)];const seen={};let ops=0;
+function chk(S,why){const bad=m=>{if(!seen[m+why.split(' ')[0]]){seen[m+why.split(' ')[0]]=1;console.log('BAD',S.level,m,'after',why);}};
+ if(!isFinite(S.money))bad('money');for(const l of S.lines){if(!Sim.node(S,l.a)||!Sim.node(S,l.b)){bad('dangling');continue;}if(!isFinite(l.p)||!isFinite(l.load))bad('NaN');const f=Sim.full(l);for(let i=1;i<f.length;i++)if(Math.abs(f[i][0]-f[i-1][0])+Math.abs(f[i][1]-f[i-1][1])!==1){bad('gap');break;}for(const [e,t] of [[l.a,l.from],[l.b,l.to]])if(!Sim.covers(Sim.node(S,e),...t))bad('endpoint');}
+ for(const j of S.jobs)if(!Sim.node(S,j.ref)&&!Sim.line(S,j.ref))bad('orphan job '+j.kind);for(const n of S.nodes)if(n.type==='pole'&&!S.lines.some(l=>l.a===n.id||l.b===n.id))bad('orphan pole');
+ if(Sim.LV(S).gen){let g=0,c=0;for(const n of S.nodes)if(n.type==='plant'){g+=n.p||0;if(n.p>Sim.plantCap(n)+0.6)bad('plant over its size '+(n.p/Sim.plantCap(n)).toFixed(2));}}
+ try{JSON.stringify(S)}catch(e){bad('json')}}
+for(const id of ['wire','auburn','mobile','fairhope','birmingham','huntsville','ptrain','htrain','rtrain','strain','gameday','qtrain','montgomery','dtrain','marvel','btrain','gulf','itrain','dauphin','utrain','hurricane','coast','tuscaloosa'].filter(i=>{const l=Levels.find(l=>l.id===i);return l&&!l.soon}))for(let run=0;run<14;run++){const S=Sim.fresh(id,run*77+5),L=Sim.LV(S);S.money=3e6;
+ for(let t=0;t<260&&!S.over;t++){ops++;const r=rnd();let w='';try{
+  if(r<.42){const kv=pick(L.kv),l=S.lines.length&&rnd()<.35?pick(S.lines):null;let st,x,y;if(l&&l.path.length){[x,y]=pick(l.path);st={line:l.id,x,y};}else{const n=pick(S.nodes);st={id:n.id};x=n.x+ri(n.w);y=n.y+ri(n.h);}const path=[];let d=pick([[1,0],[-1,0],[0,1],[0,-1]]);const n0=st.id&&Sim.node(S,st.id);for(let i=0;i<3+ri(22);i++){if(rnd()<.2)d=pick([[1,0],[-1,0],[0,1],[0,-1]]);x+=d[0];y+=d[1];if(n0&&Sim.covers(n0,x,y)&&!path.length)continue;path.push([x,y]);if(Sim.nodeAt(S,x,y))break;}w='line';if(path.length)act.line(S,kv,st,path);}
+  else if(r<.48&&L.sub){w='sub';act.sub(S,ri(L.w),ri(L.h),ri(4));}else if(r<.53&&L.gen){w='plant';act.plant(S,pick(L.renew?['solar','wind','battery','diesel','wheel']:['gas','coal','nuclear']),ri(L.w),ri(L.h));}
+  else if(r<.6&&L.gen){w='part';const n=pick(S.nodes.filter(n=>n.parts||Sim.isRenew(n)));if(!n)continue;if(Sim.isRenew(n))act.part(S,n,pick(n.kind==='battery'?['size','store']:['size']));else act.part(S,n,pick([...Object.keys(n.parts),n.kind==='gas'?'cc':n.kind==='coal'?'steam':'gen']));}
+  else if(r<.66&&L.protect&&S.lines.length){const l=pick(S.lines);if(l.path.length&&l.ready){w='breaker';act.breaker(S,l,...pick(l.path));}}
+  else if(r<.67&&L.sw){const n=S.nodes.find(n=>n.sw);w='sw';if(n&&rnd()<.7)act.flip(S,n);else if(n&&rnd()<.3)act.unswitch(S,n);else{const l=pick(S.lines);if(l&&l.path.length&&l.ready)act.addSwitch(S,l,...pick(l.path));}}
+  else if(r<.68){const n=S.nodes.find(n=>n.brk);if(n){w='unbreaker';act.unbreaker(S,n);}}
+  else if(r<.74){const o=pick([...S.lines,...S.nodes.filter(n=>n.type==='sub'||(n.type==='plant'&&n.name!=='Old coal plant'))]);if(o){w='remove '+(o.path?'line':o.type);act.remove(S,o);}}
+  else if(r<.78){for(const l of S.lines.filter(l=>l.broken))act.repair(S,l,pick(['first','last']));w='repair';}else if(r<.8&&S.lines.length){const l=pick(S.lines);if(l.ready&&!l.broken){Sim.breakLine(S,l,'Test',rnd()<.4);Sim.solve(S);w='break';}}
+  else if(r<.83){if(S.lines.length){w='without';Sim.without(S,pick(S.lines));Sim.expect(S,1);}}
+  else{w='run';if(S.morning)act.begin(S);const k=ri(90);for(let i=0;i<k&&!S.over;i++){if(S.morning)act.begin(S);Sim.step(S);if(S.fast)act.settle(S,Fast.run(S.fast.o));}S.stop=[];S.over=null;}
+  chk(S,w);}catch(e){const m=w+': '+e.message;if(!seen[m]){seen[m]=1;console.log(run,t,'THROW',id,m,e.stack.split('\n')[1].trim());}}}}
+console.log('moves tried',ops);

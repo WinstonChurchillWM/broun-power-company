@@ -1,0 +1,39 @@
+# Publishes the game folder to GitHub Pages every time main changes.
+name: Publish the game
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Stop if a script does not parse
+        run: for f in game/*.js; do node --check "$f"; done
+      # Browsers keep scripts for a while. A new address per version means
+      # players never run a mix of old and new files.
+      - name: Stamp script addresses with this version
+        run: |
+          sed -i -E "s/(<script src=\"[A-Za-z0-9_.-]+\.js)\"/\1?v=${GITHUB_SHA::8}\"/" game/index.html
+          grep -c "?v=${GITHUB_SHA::8}" game/index.html
+      - uses: actions/configure-pages@v6
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: game
+      - id: deployment
+        uses: actions/deploy-pages@v5

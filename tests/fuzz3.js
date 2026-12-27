@@ -1,0 +1,8 @@
+// random storm moves
+require('../game/fast.js');global.Sim=require('../game/sim.js');require('../game/levels.js');const {act}=Sim;let R=7;const r=()=>{R=(R*16807)%2147483647;return R/2147483647},ri=n=>Math.floor(r()*n),pick=a=>a[ri(a.length)];let n=0,th=0;
+for(const id of ['utrain','hurricane'])for(let q=0;q<120;q++){const S=Sim.fresh(id,q*31+3);S.money=ri(2)?3e5:2e4;try{for(let i=0;i<260&&!S.over;i++){n++;const l=pick(S.lines),o=ri(16),j=pick(S.jobs);
+ if(o===0)act.toughen(S,l,'hard');else if(o===1)act.toughen(S,l,'bury');else if(o===2)act.wall(S,pick(S.nodes.filter(n=>n.type==='sub')));else if(o===3)act.aid(S);else if(o===4&&l.path.length&&Sim.LV(S).sw)act.addSwitch(S,l,...pick(l.path));else if(o===5){const w=S.nodes.filter(n=>n.sw);if(w.length){const s=pick(w);ri(2)?act.flip(S,s):act.unswitch(S,s);}}
+ else if(o===6)for(const b of Sim.broken(S))b.flood?act.dry(S,b,'last'):act.repair(S,b,ri(2)?'first':'last');else if(o===7&&j)act.move(S,j,ri(2)?1:-1);else if(o===8&&ri(6)===0)act.remove(S,l);else if(o===9)Sim.restore(S);else if(o===10)Sim.expect(S,1);else if(o===11)for(const n of S.nodes)Sim.trace(S,n);else{if(S.morning)act.begin(S);const k=ri(60);for(let i=0;i<k&&!S.over&&!S.morning;i++)Sim.step(S);S.stop=[];}
+ if(!isFinite(S.money)||S.lines.some(l=>!isFinite(l.p)||!Sim.node(S,l.a)||!Sim.node(S,l.b))||S.jobs.some(j=>!Sim.node(S,j.ref)&&!Sim.line(S,j.ref)))throw new Error('bad state after '+o);for(const l of S.lines){const f=Sim.full(l);for(let i=1;i<f.length;i++)if(Math.abs(f[i][0]-f[i-1][0])+Math.abs(f[i][1]-f[i-1][1])!==1)throw new Error('gap '+o)}}
+ }catch(e){th++;if(th<8)console.log(id,q,e.message,(e.stack||'').split('\n')[1])}}
+console.log('storm moves',n,'throws',th);
